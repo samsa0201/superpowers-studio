@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# worker tests: fake agent on a private tmux server; no model, no 9router.
+set -uo pipefail
+H=$(cd "$(dirname "$0")" && pwd); W=$H/worker
+T=$(mktemp -d)
+trap 'tmux kill-server 2>/dev/null; rm -rf "$T"' EXIT
+mkdir "$T/bin"
+printf '#!/bin/sh\nexec %s -L sdd-worker-test "$@"\n' "$(command -v tmux)" > "$T/bin/tmux"; chmod +x "$T/bin/tmux"
+cat > "$T/fake" <<'F'
+#!/usr/bin/env bash
+# fake agent: every message "Read <file> and do it exactly." acts on the FAKE_MODE line of <file>
+n=0
+handle() { local f=${1#Read }; f=${f% and do it exactly.}; n=$((n+1))
+  local mode st; mode=$(sed -n 's/^FAKE_MODE: //p' "$f"); st=$(sed -n 's/^STATUS_FILE: //p' "$f")
+  echo "got $f"
+  case $mode in done) printf 'Status: DONE\ncount=%s\n' "$n" > "$st" ;; die) exit 1 ;; idle) : ;; esac; }
+handle "$1"; while IFS= read -r m; do handle "$m"; done
+F
+chmod +x "$T/fake"
+unset TMUX
+export PATH="$T/bin:$PATH" NINEROUTER_API_KEY=test-key WORKER_IDLE=3 WORKER_AGENT_CMD="$T/fake"
+tmux new-session -d -s t -x 200 -y 50
+export TMUX_PANE; TMUX_PANE=$(tmux list-panes -t t -F '#{pane_id}' | head -1)
+cd "$T"
+fail=0; ok() { echo "ok - $1"; }; no() { echo "FAIL - $1"; fail=1; }
+prompt() { printf 'task\nFAKE_MODE: %s\n' "$2" > "$T/$1.md"; echo "$T/$1.md"; }
+
+out=$("$W" run a "$(prompt a1 done)" "$T/a-report.md"); rc=$?
+[ $rc = 0 ] && grep -q '^Status: DONE' <<<"$out" && grep -q '^count=1' <<<"$out" && ok "done prints status" || no "done prints status (rc=$rc): $out"
+[ -n "$(tmux list-panes -a -F '#{@sdd-worker}' | grep -x a)" ] && ok "pane tagged" || no "pane tagged"
+
+[ $fail = 0 ] && echo "ALL PASS" || { echo "SOME FAILED"; exit 1; }

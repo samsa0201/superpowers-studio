@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# worker: run an SDD implementer on a 9router model in a tmux pane, like a background subagent.
+#   worker run <name> <prompt-file> <report-file> [--model M] [--new] [--timeout S]
+#   worker close <name> | worker ls
+# run: prints <report-file>.status and exits 0; else prints timeout (1) | dead (2) | idle (3) and the pane tail.
+set -euo pipefail
+die() { echo "worker: $*" >&2; exit 64; }
+HERE=$(cd "$(dirname "$0")" && pwd)
+NR=${NINEROUTER_URL:-http://127.0.0.1:20128/v1}
+CACHE=${WORKER_CACHE:-$HOME/.cache/superpowers-studio}
+OC=${WORKER_OPENCODE:-$CACHE/opencode/node_modules/.bin/opencode}
+
+pane_of() { tmux list-panes -a -F '#{pane_id} #{@sdd-worker}' | awk -v n="$1" '$2==n{print $1; exit}'; }
+opt() { tmux show-option -pqv -t "$1" "$2"; }
+out() { echo "$1"; tmux capture-pane -p -t "$3" -S -40 2>/dev/null | grep -v '^$' | tail -40 || true; exit "$2"; }
+
+preflight() {
+  [ -n "${TMUX_PANE:-}" ] || die "run inside tmux"
+  [ -n "${NINEROUTER_API_KEY:-}" ] || die "NINEROUTER_API_KEY not set"
+  [ -n "${WORKER_AGENT_CMD:-}" ] && return 0   # tests: fake agent, no 9router
+  [ -x "$OC" ] || die "opencode missing: npm i --prefix $CACHE/opencode opencode-ai@1.18.35"
+  curl -sf -m 20 -o /dev/null -H "Authorization: Bearer $NINEROUTER_API_KEY" "$NR/models" || die "9router unreachable or key rejected: $NR"
+}
+
+run() {
+  local name=$1 prompt=$2 report=$3; shift 3
+  local model=fidt/deepseek-v4.1-flash new= lim=1800
+  while [ $# -gt 0 ]; do case $1 in
+    --model) model=${2:?}; shift 2 ;; --new) new=1; shift ;; --timeout) lim=${2:?}; shift 2 ;; *) die "unknown flag $1" ;;
+  esac; done
+  [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || die "bad name: $name"
+  [[ $model =~ ^[A-Za-z0-9._/:-]+$ ]] || die "bad model: $model"
+  [[ $lim =~ ^[0-9]+$ ]] || die "bad timeout: $lim"
+  [ -f "$prompt" ] || die "no prompt file: $prompt"
+  preflight
+  prompt=$(readlink -f "$prompt"); report=$(readlink -m "$report"); local st="$report.status"
+  rm -f "$st"   # fix rounds reuse the report file: never return a previous round's status
+  grep -q '^STATUS_FILE: ' "$prompt" || cat >> "$prompt" <<EOF
+
+## When you finish (required, in this order)
+1. Write your full report to: $report
+2. Then write ONLY the short status contract (Status line, commits, one-line test summary, concerns, report path) to the status file below. The controller waits for this file; without it your work is lost.
+Nobody answers questions while you work. If you need context, write \`Status: NEEDS_CONTEXT\` and your questions to the status file and stop.
+Write \`Status: DONE\` only after the tests you ran pass; while they fail, keep fixing or report \`BLOCKED\` with the failing output.
+STATUS_FILE: $st
+EOF
+  local msg="Read $prompt and do it exactly." p
+  p=$(pane_of "$name")
+  if [ -n "$p" ] && { [ -n "$new" ] || [ "$(opt "$p" @dead)" = 1 ]; }; then tmux kill-pane -t "$p"; p=; fi
+  if [ -n "$p" ]; then   # live worker: follow-up message keeps its context
+    [ "$(opt "$p" @model)" = "$model" ] || die "worker $name runs $(opt "$p" @model); use --new to switch to $model"
+    tmux send-keys -t "$p" -l "$msg"; sleep 0.3; tmux send-keys -t "$p" Enter
+  else                   # first message goes in as the agent's argument: no startup race
+    local cmd=${WORKER_AGENT_CMD:-"'$OC' -m '9r/$model' --prompt"}
+    p=$(tmux split-window -d -P -F '#{pane_id}' -t "$TMUX_PANE" -c "$PWD" \
+      -e "NINEROUTER_API_KEY=$NINEROUTER_API_KEY" -e "NINEROUTER_URL=$NR" -e "OPENCODE_CONFIG=$HERE/opencode.json" \
+      -e "XDG_CONFIG_HOME=$CACHE/xdg" -e "XDG_DATA_HOME=$CACHE/data" \
+      -e OPENCODE_DISABLE_CLAUDE_CODE=1 -e OPENCODE_DISABLE_EXTERNAL_SKILLS=1 \
+      bash -c "$cmd $(printf %q "$msg"); tmux set-option -p -t \"\$TMUX_PANE\" @dead 1; read -r -p 'worker exited, enter to close'")
+    tmux set-option -p -t "$p" @sdd-worker "$name"; tmux set-option -p -t "$p" @model "$model"
+    tmux select-layout -t "$p" main-vertical >/dev/null
+  fi
+  local idle=${WORKER_IDLE:-300} last= since=0 i s
+  [[ $idle =~ ^[0-9]+$ ]] || die "bad WORKER_IDLE: $idle"
+  local every=$((idle < 15 ? 1 : 15))   # pane hash every `every` seconds
+  for ((i = 0; i < lim; i++)); do
+    if [ -s "$st" ]; then cat "$st"; exit 0; fi
+    if ! tmux display -p -t "$p" '#{pane_id}' >/dev/null 2>&1 || [ "$(opt "$p" @dead)" = 1 ]; then out dead 2 "$p"; fi
+    if ((i % every == 0)); then
+      s=$(tmux capture-pane -p -t "$p" | md5sum); [ "$s" = "$last" ] || { last=$s; since=$i; }
+      if ((i - since >= idle)); then out idle 3 "$p"; fi
+    fi
+    sleep 1
+  done
+  out timeout 1 "$p"
+}
+
+usage() { sed -n '2,5p' "$0" >&2; exit 64; }
+case ${1:-} in
+  run) shift; [ $# -ge 3 ] || usage; run "$@" ;;
+  close) p=$(pane_of "${2:?worker close <name>}"); [ -z "$p" ] || tmux kill-pane -t "$p" ;;
+  ls) tmux list-panes -a -F '#{@sdd-worker} #{@model} #{?#{@dead},dead,live}' | awk '$1!=""' ;;
+  *) usage ;;
+esac
