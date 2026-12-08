@@ -29,4 +29,19 @@ out=$("$W" run a "$(prompt a1 done)" "$T/a-report.md"); rc=$?
 [ $rc = 0 ] && grep -q '^Status: DONE' <<<"$out" && grep -q '^count=1' <<<"$out" && ok "done prints status" || no "done prints status (rc=$rc): $out"
 [ -n "$(tmux list-panes -a -F '#{@sdd-worker}' | grep -x a)" ] && ok "pane tagged" || no "pane tagged"
 
+pa=$(tmux list-panes -a -F '#{pane_id} #{@sdd-worker}' | awk '$2=="a"{print $1}')
+out=$("$W" run a "$(prompt a2 done)" "$T/a-report.md"); rc=$?
+[ $rc = 0 ] && grep -q '^count=2' <<<"$out" && ok "resume reuses the live worker" || no "resume (rc=$rc): $out"
+[ "$(tmux list-panes -a -F '#{pane_id} #{@sdd-worker}' | awk '$2=="a"{print $1}')" = "$pa" ] && ok "same pane on resume" || no "same pane on resume"
+
+out=$("$W" run a "$(prompt a3 done)" "$T/a-report.md" --model fidt/other 2>&1); rc=$?
+[ $rc = 64 ] && grep -q 'use --new' <<<"$out" && ok "model mismatch refused" || no "model mismatch (rc=$rc): $out"
+
+out=$("$W" run a "$(prompt a4 done)" "$T/a-report.md" --new --model fidt/other); rc=$?
+[ $rc = 0 ] && grep -q '^count=1' <<<"$out" && ok "--new starts a fresh worker" || no "--new (rc=$rc): $out"
+[ "$(tmux list-panes -a -F '#{@sdd-worker}' | grep -cx a)" = 1 ] && ok "--new closed the old pane" || no "--new closed the old pane"
+
+"$W" ls | grep -q '^a fidt/other live$' && ok "ls lists the worker" || no "ls: $("$W" ls)"
+"$W" close a; [ -z "$(tmux list-panes -a -F '#{@sdd-worker}' | grep -x a)" ] && ok "close removes the pane" || no "close"
+
 [ $fail = 0 ] && echo "ALL PASS" || { echo "SOME FAILED"; exit 1; }
