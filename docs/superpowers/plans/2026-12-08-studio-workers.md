@@ -125,6 +125,7 @@ run() {
 1. Write your full report to: $report
 2. Then write ONLY the short status contract (Status line, commits, one-line test summary, concerns, report path) to the status file below. The controller waits for this file; without it your work is lost.
 Nobody answers questions while you work. If you need context, write \`Status: NEEDS_CONTEXT\` and your questions to the status file and stop.
+Write \`Status: DONE\` only after the tests you ran pass; while they fail, keep fixing or report \`BLOCKED\` with the failing output.
 STATUS_FILE: $st
 EOF
   local msg="Read $prompt and do it exactly." p
