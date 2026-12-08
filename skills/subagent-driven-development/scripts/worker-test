@@ -44,4 +44,22 @@ out=$("$W" run a "$(prompt a4 done)" "$T/a-report.md" --new --model fidt/other);
 "$W" ls | grep -q '^a fidt/other live$' && ok "ls lists the worker" || no "ls: $("$W" ls)"
 "$W" close a; [ -z "$(tmux list-panes -a -F '#{@sdd-worker}' | grep -x a)" ] && ok "close removes the pane" || no "close"
 
+out=$("$W" run b "$(prompt b1 idle)" "$T/b-report.md"); rc=$?
+[ $rc = 3 ] && [ "$(head -1 <<<"$out")" = idle ] && grep -q "got $T/b1.md" <<<"$out" && ok "idle + pane tail" || no "idle (rc=$rc): $out"
+
+out=$("$W" run c "$(prompt c1 die)" "$T/c-report.md"); rc=$?
+[ $rc = 2 ] && [ "$(head -1 <<<"$out")" = dead ] && ok "dead when the agent exits" || no "dead (rc=$rc): $out"
+
+out=$("$W" run c "$(prompt c2 done)" "$T/c-report.md"); rc=$?
+[ $rc = 0 ] && grep -q '^count=1' <<<"$out" && ok "dead worker respawned on next run" || no "respawn dead (rc=$rc): $out"
+
+out=$(WORKER_IDLE=100 "$W" run d "$(prompt d1 idle)" "$T/d-report.md" --timeout 2); rc=$?
+[ $rc = 1 ] && [ "$(head -1 <<<"$out")" = timeout ] && ok "timeout" || no "timeout (rc=$rc): $out"
+
+out=$(NINEROUTER_API_KEY= "$W" run e "$(prompt e1 done)" "$T/e-report.md" 2>&1); rc=$?
+[ $rc = 64 ] && grep -q 'NINEROUTER_API_KEY not set' <<<"$out" && ok "missing key refused" || no "missing key (rc=$rc): $out"
+
+out=$("$W" run 'x;y' "$(prompt x1 done)" "$T/x-report.md" 2>&1); rc=$?
+[ $rc = 64 ] && ok "bad name refused" || no "bad name (rc=$rc): $out"
+
 [ $fail = 0 ] && echo "ALL PASS" || { echo "SOME FAILED"; exit 1; }
