@@ -80,6 +80,6 @@ usage() { sed -n '2,5p' "$0" >&2; exit 64; }
 case ${1:-} in
   run) shift; [ $# -ge 3 ] || usage; run "$@" ;;
   close) [ -n "${TMUX_PANE:-}" ] || die "run inside tmux"; p=$(pane_of "${2:?worker close <name>}"); [ -z "$p" ] || tmux kill-pane -t "$p" ;;
-  ls) [ -n "${TMUX_PANE:-}" ] || die "run inside tmux"; tmux list-panes -t "$TMUX_PANE" -F '#{@sdd-worker} #{@model} #{?#{@dead},dead,live}' | awk '$1!=""' ;;
+  ls) [ -n "${TMUX_PANE:-}" ] || die "run inside tmux"; tmux list-panes -t "$TMUX_PANE" -F '#{?#{@sdd-worker},#{@sdd-worker} #{@model} #{?#{@dead},dead,live},}' | sed '/^$/d' ;;
   *) usage ;;
 esac

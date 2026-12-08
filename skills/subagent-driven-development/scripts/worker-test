@@ -43,6 +43,7 @@ out=$("$W" run a "$(prompt a4 done)" "$T/a-report.md" --new --model fidt/other);
 
 "$W" ls | grep -q '^a fidt/other live$' && ok "ls lists the worker" || no "ls: $("$W" ls)"
 "$W" close a; [ -z "$(tmux list-panes -a -F '#{@sdd-worker}' | grep -x a)" ] && ok "close removes the pane" || no "close"
+[ -z "$("$W" ls)" ] && ok "ls skips untagged panes" || no "ls skips untagged panes: $("$W" ls | tr "\n" "|")"
 
 out=$("$W" run b "$(prompt b1 idle)" "$T/b-report.md"); rc=$?
 [ $rc = 3 ] && [ "$(head -1 <<<"$out")" = idle ] && grep -q "got $T/b1.md" <<<"$out" && ok "idle + pane tail" || no "idle (rc=$rc): $out"
