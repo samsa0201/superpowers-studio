@@ -69,4 +69,10 @@ out=$("$W" run zz "$(prompt z1 done)" "$T/z-report.md" --timeout 5); rc=$?
 [ $rc = 0 ] && grep -q '^count=1' <<<"$out" && [ "$(tmux list-panes -a -F '#{@sdd-worker}' | grep -cx zz)" = 2 ] && tmux display -p -t "$pz" x >/dev/null 2>&1 \
   && ok "same name in another window: new pane, other untouched" || no "window scope (rc=$rc): $out"
 
+export XDG_CONFIG_HOME="$T/conf"
+[ "$("$W" mode)" = on ] && ok "mode defaults to on" || no "mode default: $("$W" mode)"
+"$W" mode off >/dev/null; [ "$("$W" mode)" = off ] && ok "mode off persists" || no "mode off"
+"$W" mode on >/dev/null; [ "$("$W" mode)" = on ] && ok "mode on persists" || no "mode on"
+"$W" mode maybe 2>/dev/null; [ $? = 64 ] && ok "mode rejects bad value" || no "mode bad value"
+
 [ $fail = 0 ] && echo "ALL PASS" || { echo "SOME FAILED"; exit 1; }

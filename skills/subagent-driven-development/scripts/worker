@@ -2,6 +2,7 @@
 # worker: run an SDD implementer on a 9router model in a tmux pane, like a background subagent.
 #   worker run <name> <prompt-file> <report-file> [--model M] [--new] [--timeout S]
 #   worker close <name> | worker ls
+#   worker mode [on|off]   (master switch: off = SDD implementers are Claude subagents again)
 # names are scoped to the controller's window ($TMUX_PANE).
 # run: prints <report-file>.status and exits 0; else prints timeout (1) | dead (2) | idle (3) and the pane tail.
 set -euo pipefail
@@ -76,10 +77,16 @@ EOF
   out timeout 1 "$p"
 }
 
-usage() { sed -n '2,5p' "$0" >&2; exit 64; }
+usage() { sed -n '2,7p' "$0" >&2; exit 64; }
 case ${1:-} in
   run) shift; [ $# -ge 3 ] || usage; run "$@" ;;
   close) [ -n "${TMUX_PANE:-}" ] || die "run inside tmux"; p=$(pane_of "${2:?worker close <name>}"); [ -z "$p" ] || tmux kill-pane -t "$p" ;;
   ls) [ -n "${TMUX_PANE:-}" ] || die "run inside tmux"; tmux list-panes -t "$TMUX_PANE" -F '#{?#{@sdd-worker},#{@sdd-worker} #{@model} #{?#{@dead},dead,live},}' | sed '/^$/d' ;;
+  mode) f=${XDG_CONFIG_HOME:-$HOME/.config}/superpowers-studio/workers
+    case ${2:-} in
+      '') cat "$f" 2>/dev/null || echo on ;;
+      on|off) mkdir -p "$(dirname "$f")"; echo "$2" > "$f"; echo "$2" ;;
+      *) die "worker mode [on|off]" ;;
+    esac ;;
   *) usage ;;
 esac

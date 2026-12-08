@@ -200,8 +200,9 @@ child is noticed within minutes, not at the end of the session.
 Record BASE (`git rev-parse HEAD`) before dispatching — the review package
 and fix-round diffs need it.
 
-On Claude Code with the studio workers fork, read [references/workers.md](references/workers.md)
-first: implementers run as 9router workers, not `Agent` subagents.
+On Claude Code with the studio workers fork, run this skill's `bash scripts/worker mode`
+once per plan: `on` → read [references/workers.md](references/workers.md) first, implementers
+run as 9router workers; `off` → dispatch implementers as `Agent` subagents as below.
 
 - **Task brief:** before dispatching an implementer, run this skill's
   `bash scripts/task-brief PLAN_FILE N` by its absolute path, from the

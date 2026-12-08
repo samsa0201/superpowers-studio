@@ -37,3 +37,5 @@ Everything else that dispatches a subagent still uses `Agent`. Before the first
 implementer dispatch read `skills/subagent-driven-development/references/workers.md`.
 Workers execute code on the host without a sandbox; say so once to your human partner
 when a plan starts.
+Master switch: `/superpowers:workers [on|off]` (stored by `worker mode`); `off` restores
+upstream behavior, implementers are `Agent` subagents again.
