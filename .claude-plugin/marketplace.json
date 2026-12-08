@@ -1,6 +1,6 @@
 {
-  "name": "superpowers-dev",
-  "description": "Development marketplace for Superpowers core skills library",
+  "name": "superpowers-studio",
+  "description": "Superpowers fork: SDD implementers run on 9router workers (studio v2)",
   "owner": {
     "name": "Jesse Vincent",
     "email": "jesse@fsck.com"
