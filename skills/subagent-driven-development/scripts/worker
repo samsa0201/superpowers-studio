@@ -2,6 +2,7 @@
 # worker: run an SDD implementer on a 9router model in a tmux pane, like a background subagent.
 #   worker run <name> <prompt-file> <report-file> [--model M] [--new] [--timeout S]
 #   worker close <name> | worker ls
+# names are scoped to the controller's window ($TMUX_PANE).
 # run: prints <report-file>.status and exits 0; else prints timeout (1) | dead (2) | idle (3) and the pane tail.
 set -euo pipefail
 die() { echo "worker: $*" >&2; exit 64; }
@@ -10,7 +11,7 @@ NR=${NINEROUTER_URL:-http://127.0.0.1:20128/v1}
 CACHE=${WORKER_CACHE:-$HOME/.cache/superpowers-studio}
 OC=${WORKER_OPENCODE:-$CACHE/opencode/node_modules/.bin/opencode}
 
-pane_of() { tmux list-panes -a -F '#{pane_id} #{@sdd-worker}' | awk -v n="$1" '$2==n{print $1; exit}'; }
+pane_of() { tmux list-panes -t "$TMUX_PANE" -F '#{pane_id} #{@sdd-worker}' | awk -v n="$1" '$2==n{print $1; exit}'; }
 opt() { tmux show-option -pqv -t "$1" "$2"; }
 out() { echo "$1"; tmux capture-pane -p -t "$3" -S -40 2>/dev/null | grep -v '^$' | tail -40 || true; exit "$2"; }
 
@@ -67,7 +68,7 @@ EOF
     if [ -s "$st" ]; then cat "$st"; exit 0; fi
     if ! tmux display -p -t "$p" '#{pane_id}' >/dev/null 2>&1 || [ "$(opt "$p" @dead)" = 1 ]; then out dead 2 "$p"; fi
     if ((i % every == 0)); then
-      s=$(tmux capture-pane -p -t "$p" | md5sum); [ "$s" = "$last" ] || { last=$s; since=$i; }
+      s=$(tmux capture-pane -p -t "$p" | tr -d '0-9' | md5sum); [ "$s" = "$last" ] || { last=$s; since=$i; }
       if ((i - since >= idle)); then out idle 3 "$p"; fi
     fi
     sleep 1
@@ -78,7 +79,7 @@ EOF
 usage() { sed -n '2,5p' "$0" >&2; exit 64; }
 case ${1:-} in
   run) shift; [ $# -ge 3 ] || usage; run "$@" ;;
-  close) p=$(pane_of "${2:?worker close <name>}"); [ -z "$p" ] || tmux kill-pane -t "$p" ;;
-  ls) tmux list-panes -a -F '#{@sdd-worker} #{@model} #{?#{@dead},dead,live}' | awk '$1!=""' ;;
+  close) [ -n "${TMUX_PANE:-}" ] || die "run inside tmux"; p=$(pane_of "${2:?worker close <name>}"); [ -z "$p" ] || tmux kill-pane -t "$p" ;;
+  ls) [ -n "${TMUX_PANE:-}" ] || die "run inside tmux"; tmux list-panes -t "$TMUX_PANE" -F '#{@sdd-worker} #{@model} #{?#{@dead},dead,live}' | awk '$1!=""' ;;
   *) usage ;;
 esac

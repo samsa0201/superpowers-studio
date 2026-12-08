@@ -62,4 +62,10 @@ out=$(NINEROUTER_API_KEY= "$W" run e "$(prompt e1 done)" "$T/e-report.md" 2>&1);
 out=$("$W" run 'x;y' "$(prompt x1 done)" "$T/x-report.md" 2>&1); rc=$?
 [ $rc = 64 ] && ok "bad name refused" || no "bad name (rc=$rc): $out"
 
+pz=$(tmux new-window -d -P -F '#{pane_id}' -t t); tmux set-option -p -t "$pz" @sdd-worker zz
+"$W" ls | grep -q '^zz' && no "ls hides other windows' workers" || ok "ls hides other windows' workers"
+out=$("$W" run zz "$(prompt z1 done)" "$T/z-report.md" --timeout 5); rc=$?
+[ $rc = 0 ] && grep -q '^count=1' <<<"$out" && [ "$(tmux list-panes -a -F '#{@sdd-worker}' | grep -cx zz)" = 2 ] && tmux display -p -t "$pz" x >/dev/null 2>&1 \
+  && ok "same name in another window: new pane, other untouched" || no "window scope (rc=$rc): $out"
+
 [ $fail = 0 ] && echo "ALL PASS" || { echo "SOME FAILED"; exit 1; }
