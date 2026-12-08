@@ -48,14 +48,14 @@ do not load twice.
 ### `scripts/worker`
 
 ```
-worker run <name> <prompt-file> [--model M] [--new] [--timeout S]
+worker run <name> <prompt-file> <report-file> [--model M] [--new] [--timeout S]
 worker close <name>
 worker ls
 ```
 
-- `<name>`: the implementer identity SDD records (e.g. `impl-3`). Worker state lives in the
-  plan's SDD workspace (`<workspace>/workers/<name>/`): pane id, model, last prompt.
-- `run`, no live pane for `<name>` (or `--new`): split a tmux pane in the controller's window
+- `<name>`: the implementer identity SDD records (e.g. `impl-3`). Worker state is the tmux
+  pane itself (options `@sdd-worker=<name>`, `@model`, `@dead`); no state files.
+- `run`, no live pane for `<name>` (or `--new`, which closes the old one): split a tmux pane in the controller's window
   (`$TMUX_PANE`), tag it `@sdd-worker=<name>`, start `opencode -m 9r/<model>` in the repo's
   working tree with env `OPENCODE_CONFIG=<scripts>/opencode.json`,
   `OPENCODE_DISABLE_CLAUDE_CODE=1`, own XDG data dir under `~/.cache/superpowers-studio/`,
@@ -93,7 +93,7 @@ stall fallback = `fidt/qwen3.8-flash`, stronger (fix rounds 4-5) = `fidt/deepsee
 
 Provider `9r` (OpenAI-compatible, base URL `http://127.0.0.1:20128/v1`, key from
 `{env:NINEROUTER_API_KEY}`), the four models (image input on the two flash models),
-permissions: edit/bash allowed, read of `.env*` denied, no external skills.
+permissions: edit/bash allowed with the v1 deny list (tmux, git push/remote/config, key env), no external skills. `.env` reads stay on opencode's default ask: a worker stuck on that prompt surfaces as `idle`.
 
 ## Testing
 
