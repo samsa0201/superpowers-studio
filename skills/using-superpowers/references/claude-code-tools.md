@@ -27,3 +27,13 @@ you relay it, not summarize it.
 
 Do this only for a whole plan. Nesting a single task's dispatch buys
 nothing and adds a seat.
+
+## Implementers on 9router workers (superpowers-studio fork)
+
+In this fork, superpowers:subagent-driven-development sends implementer dispatches to
+opencode workers on cheap 9router models in tmux panes, through
+`skills/subagent-driven-development/scripts/worker`, run with Bash `run_in_background`.
+Everything else that dispatches a subagent still uses `Agent`. Before the first
+implementer dispatch read `skills/subagent-driven-development/references/workers.md`.
+Workers execute code on the host without a sandbox; say so once to your human partner
+when a plan starts.
