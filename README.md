@@ -1,5 +1,7 @@
 # Superpowers
 
+**Studio v2** is a fork of [obra/superpowers](https://github.com/obra/superpowers). On Claude Code, it can run the implementers in subagent-driven development as coding-agent workers on lower-cost models in tmux panes. Reviews stay on Claude. Turn it on or off with `/superpowers:workers on|off`.
+
 Superpowers is a complete software development methodology for your coding agents, built on top of a set of composable skills and some initial instructions that make sure your agent uses them.
 
 ## Table of Contents
